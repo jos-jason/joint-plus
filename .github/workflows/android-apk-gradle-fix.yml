@@ -1,0 +1,42 @@
+name: Android APK (Gradle fix)
+on:
+  push:
+    paths:
+      - '.github/workflows/android-apk-gradle-fix.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Raise Android Gradle plugin and compileSdk for SDK 37
+        run: |
+          sed -i 's/version "9.1.0"/version "9.5.3"/' android/settings.gradle.kts
+          sed -i 's/gradle-9.3.1-all.zip/gradle-9.6.1-all.zip/' android/gradle/wrapper/gradle-wrapper.properties
+          sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 37/' android/app/build.gradle.kts
+          git diff
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: dart run build_runner build --delete-conflicting-outputs
+      - run: flutter build apk --release --android-skip-build-dependency-validation
+      - name: Commit the Gradle fix
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add android/settings.gradle.kts android/gradle/wrapper/gradle-wrapper.properties android/app/build.gradle.kts
+          git commit -m "Raise AGP to 9.5.3, Gradle to 9.6.1, compileSdk to 37" || echo "nothing to commit"
+          git push
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-fix-${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          files: build/app/outputs/flutter-apk/app-release.apk
