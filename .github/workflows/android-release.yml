@@ -1,0 +1,37 @@
+name: Android release APK
+on:
+  push:
+    paths:
+      - '.github/workflows/android-release.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update Gradle setup
+        run: |
+          sed -i 's/version "9.1.0"/version "9.1.1"/' android/settings.gradle.kts
+          sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 37/' android/app/build.gradle.kts
+          git config user.name jos-jason
+          git config user.email jos-jason@users.noreply.github.com
+          git add android
+          git diff --cached --quiet || (git commit -m "Android: AGP 9.1.1, compileSdk 37" && git push)
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: dart run build_runner build --delete-conflicting-outputs
+      - run: flutter build apk --release
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-release-${{ github.run_number }}
+          target_commitish: main
+          prerelease: true
+          files: build/app/outputs/flutter-apk/app-release.apk
